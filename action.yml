@@ -178,8 +178,13 @@ runs:
         dest="$RUNNER_TOOL_CACHE/bronto-cli/$VERSION/$ARCH"
         rm -rf "$dest"
         mkdir -p "$dest"
-        if [ "$EXT" = zip ]; then
+        if [ "$EXT" = zip ] && command -v unzip >/dev/null; then
           unzip -q "$DIR/$ASSET" -d "$dest"
+        elif [ "$EXT" = zip ]; then
+          # GitHub's Windows images dropped unzip from Git Bash; PowerShell is
+          # on every Windows runner.
+          ZIP="$DIR/$ASSET" DEST="$dest" powershell -NoProfile -NonInteractive -Command \
+            'Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST -Force'
         else
           tar -xzf "$DIR/$ASSET" -C "$dest"
         fi
