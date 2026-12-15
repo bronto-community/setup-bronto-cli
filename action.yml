@@ -99,7 +99,16 @@ runs:
         cd "$dir"
         base="https://github.com/bronto-community/bronto-cli/releases/download/v$VERSION"
         files=("$ASSET" checksums.txt)
-        [ "$VERIFY" = true ] && files+=(checksums.txt.sig checksums.txt.pem)
+        if [ "$VERIFY" = true ]; then
+          # Releases after v0.12.0 carry a cosign bundle; older ones only the
+          # detached .sig/.pem pair.
+          if curl -fsSL --retry 3 -o checksums.txt.sigstore.json "$base/checksums.txt.sigstore.json"; then
+            echo "Verifying with the cosign bundle."
+          else
+            rm -f checksums.txt.sigstore.json
+            files+=(checksums.txt.sig checksums.txt.pem)
+          fi
+        fi
         for f in "${files[@]}"; do
           curl -fsSL --retry 3 -o "$f" "$base/$f" || {
             echo "::error::Could not download $f for v$VERSION. Does the release exist?"
@@ -119,9 +128,9 @@ runs:
         echo "sha256 OK: $ASSET"
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
 
-    # Same cosign as the release workflow that signs: v2.x writes and reads the
-    # detached .sig/.pem pair. Moving releases to v3 bundles means updating
-    # this action too.
+    # cosign v2.6.0 verifies both the v3 bundle newer releases carry and the
+    # detached .sig/.pem pair of older ones, and still has a Windows x64 build
+    # that runs on Windows arm64 (below).
     - name: Install cosign
       if: inputs.verify-signature == 'true' && !(runner.os == 'Windows' && runner.arch == 'ARM64')
       uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
@@ -157,9 +166,13 @@ runs:
         set -euo pipefail
         # The certificate must come from bronto-cli's release workflow, run
         # for exactly this tag.
+        if [ -f checksums.txt.sigstore.json ]; then
+          sig=(--bundle checksums.txt.sigstore.json)
+        else
+          sig=(--certificate checksums.txt.pem --signature checksums.txt.sig)
+        fi
         cosign verify-blob \
-          --certificate checksums.txt.pem \
-          --signature checksums.txt.sig \
+          "${sig[@]}" \
           --certificate-identity "https://github.com/bronto-community/bronto-cli/.github/workflows/release.yml@refs/tags/v$VERSION" \
           --certificate-oidc-issuer https://token.actions.githubusercontent.com \
           checksums.txt

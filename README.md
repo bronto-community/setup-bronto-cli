@@ -68,7 +68,9 @@ Pick the narrowest key for the job: an ingestion-only key for jobs that only run
 
 1. The release archive's sha256 must match its entry in the release's `checksums.txt`.
 2. With `verify-signature` (the default), `cosign verify-blob` checks the keyless
-   signature on `checksums.txt`. The signing certificate must come from bronto-cli's
+   signature on `checksums.txt`: the cosign bundle (`checksums.txt.sigstore.json`) when
+   the release has one, otherwise the `.sig`/`.pem` pair of releases v0.12.0 and
+   earlier. The signing certificate must come from bronto-cli's
    `release.yml` workflow, run for exactly the requested tag. Releases v0.1.1 and
    earlier are unsigned; set `verify-signature: false` to install them.
 
